@@ -1,0 +1,5 @@
+---
+- name: Automate QBO operator in OpenShift
+  hosts: bastion 
+  roles:
+  - ocp-qbo

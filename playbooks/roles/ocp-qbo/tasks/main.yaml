@@ -1,0 +1,92 @@
+# check if Cluster Health is good
+- name: Check if cluster operators and nodes are healthy
+  include_role:
+    name: check-cluster-health
+
+#Check cluster version
+- name: Check cluster version
+  shell: oc --version
+  register: cluster_version
+  
+- name: Print cluster version output
+  debug:
+    msg: "{{ cluster_version.stdout_lines }}"  
+
+# Custom ImageContentSourcePolicy and CatalogSource
+- name: Create ImageContentSourcePolicy and CatalogSource
+  block:
+  - name: Include the global-secret-update role
+    include_role:
+      name: global-secret-update
+
+  - name: Include role to create ImageContentSourcePolicy and CatalogSource
+    include_role:
+      name: set-custom-catalogsource
+    vars:
+      custom_catalogsource_name: "{{ qbo_catalogsource_name }}"
+      custom_catalogsource_display_name: "Custom QBO CatalogSource"
+      custom_catalogsource_image: "{{ qbo_catalogsource_image }}"
+  when: qbo_catalogsource_image is defined or qbo_catalogsource_image != '' and qbo_catalogsource_image != None
+
+- name: Use default CatalogSource if no custom image is provided
+  set_fact:
+    qbo_catalogsource_name: "redhat-operators"
+  when: qbo_catalogsource_image is undefined or qbo_catalogsource_image == '' or qbo_catalogsource_image == None
+
+- name: Check if QBO CatalogSource exists and is READY
+  shell: >
+    oc get catalogsource {{ qbo_catalogsource_name }} -n openshift-marketplace -o jsonpath='{.status.connectionState.lastObservedState}'
+  register: qbo_catsrc_check
+  retries: 10
+  delay: 15
+  until: qbo_catsrc_check.rc == 0
+  changed_when: false
+  failed_when: qbo_catsrc_check.rc != 0
+
+- name: Debug output for QBO CatalogSource check
+  debug:
+    msg: "QBO CatalogSource '{{ qbo_catalogsource_name }}' is present and in Ready state."
+
+- name: Create OperatorGroup for Quay Bridge Operator
+  k8s:
+    state: present
+    definition:
+      apiVersion: operators.coreos.com/v1
+      kind: OperatorGroup
+      metadata:
+        name: quay-bridge-operator-group
+        namespace: "{{ qbo_namespace }}"
+      spec: {}
+
+- name: Create QBO Operator Subscription
+  k8s:
+    state: present
+    definition:
+      apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: qbo-operator
+        namespace: "{{ qbo_namespace }}"
+      spec:
+        channel: "{{ qbo_operator_channel }}"
+        name: qbo-operator
+        source: "{{ qbo_catalogsource_name }}"
+        sourceNamespace: openshift-marketplace
+        installPlanApproval: Automatic
+
+- name: Check if QBO Operator CSV is in 'Succeeded' phase
+  shell: |
+    oc get csv -n {{ qbo_namespace }} --no-headers | grep qbo-operator | grep Succeeded
+  register: csv_status
+  retries: 10
+  delay: 30
+  until: csv_status.stdout != "" and csv_status.stderr == ""
+  failed_when: csv_status.rc != 0
+
+- name: Debug Quay operator CSV status
+  debug:
+    msg: "QBO operator CSV has successfully reached 'Succeeded' state."
+  
+  
+ 
+ 

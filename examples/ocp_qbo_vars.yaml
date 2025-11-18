@@ -1,0 +1,9 @@
+# ocp-qbo vars
+
+qbo_enabled: false
+qbo_namespace: ""                   # qbo-registry namespace
+qbo_catalogsource_name: ""          # QBO CatalogSource Name
+qbo_catalogsource_image: ""         # CatalogSource Image
+qbo_operator_channel :    
+quay_api_token:                     # Quay API Token
+quay_registry:                      # Quay registry hostname

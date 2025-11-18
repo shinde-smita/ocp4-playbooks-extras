@@ -166,3 +166,5 @@
 - import_playbook: ocp-odf-operator.yml
   when: odf_enabled is defined and odf_enabled
 
+- import_playbook: ocp-qbo.yaml
+  when: qbo_enabled is defined and qbo_enabled
